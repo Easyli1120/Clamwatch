@@ -1,6 +1,6 @@
 <div align="center">
   <img src="App/Assets.xcassets/AppIcon.appiconset/AppIcon.png" width="88" height="88" alt="知息的薄荷色波纹图标">
-  <h1>知息 · Zhixi</h1>
+  <h1>知息 · Clamwatch</h1>
   <p><strong>看懂一次心率变化，回顾一晚睡眠，抬腕记下一杯水。</strong></p>
   <p>Apple Watch 与 iPhone 原生应用 · SwiftUI · HealthKit · MIT</p>
   <p><a href="docs/INSTALL.md">安装到自己的设备</a>　·　<a href="docs/COMPARISON.md">与 StressWatch 和 Apple 睡眠评分对比</a>　·　<a href="docs/GUIDE.md">查看计算规则</a>　·　<a href="PRIVACY.md">隐私说明</a></p>
@@ -52,8 +52,8 @@
 工程最低部署目标为 **iOS 17 和 watchOS 10**。构建需要包含 iOS 27 和 watchOS 27 SDK 的 Xcode。本仓库以 Xcode 27.3 验证。部分指标要求更高的系统版本。
 
 ```sh
-git clone https://github.com/Easyli1120/Zhixi.git
-cd Zhixi
+git clone https://github.com/Easyli1120/Clamwatch.git
+cd Clamwatch
 cp -n Config/Local.xcconfig.example Config/Local.xcconfig
 open CalmWatch.xcodeproj
 ```

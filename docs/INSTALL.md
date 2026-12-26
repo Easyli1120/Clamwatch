@@ -14,7 +14,7 @@
 
 1. 在 Mac 上安装完整版 [Xcode](https://developer.apple.com/xcode/)，打开一次，按提示完成初始设置。选用包含 **iOS 27 和 watchOS 27 SDK** 的版本，本项目已用 Xcode 27.3 验证。先对照 [Apple 的 Xcode 系统要求表](https://developer.apple.com/xcode/system-requirements)确认自己的 macOS 和设备系统受支持。
 2. 在 **Xcode → Settings → Components** 检查 iOS 和 watchOS 平台支持。要在模拟器中体验哪一端，就下载对应的 Simulator Runtime。即使只运行手机应用，也需安装 watchOS 编译支持，因为手机包中包含手表应用。[Apple 的组件安装说明](https://developer.apple.com/documentation/xcode/downloading-and-installing-additional-xcode-components)
-3. 从[项目首页](https://github.com/Easyli1120/Zhixi)选择 **Code → Download ZIP**，完整解压到可写目录。也可直接使用 Git 克隆仓库。以下把同时含有 `CalmWatch.xcodeproj`、`Config` 和 `Phone` 的目录称为项目根目录。双击 **`CalmWatch.xcodeproj`**，确认工具栏的方案菜单能选到 `CalmPhone` 和 `CalmWatch`。只打开 `Package.swift` 时看不到这两个应用方案。
+3. 从[项目首页](https://github.com/Easyli1120/Clamwatch)选择 **Code → Download ZIP**，完整解压到可写目录。也可直接使用 Git 克隆仓库。以下把同时含有 `CalmWatch.xcodeproj`、`Config` 和 `Phone` 的目录称为项目根目录。双击 **`CalmWatch.xcodeproj`**，确认工具栏的方案菜单能选到 `CalmPhone` 和 `CalmWatch`。只打开 `Package.swift` 时看不到这两个应用方案。
 
 **设备最低版本为 iOS 17 和 watchOS 10。** 编译器需要认识代码中的新版接口，所以构建时需要上面的新版 SDK。设备可以运行较早版本，部分功能有单独的系统要求，例如 watchOS 27 起可在 HRV 详情中读取 RMSSD。手机和手表还必须是 Apple 支持的配对组合，具体取决于硬件及系统版本。[Apple Watch 与 iPhone 兼容性表](https://support.apple.com/zh-cn/118490)
 
