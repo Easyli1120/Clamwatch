@@ -1,0 +1,26 @@
+# Clamwatch (知息)
+
+> Open-source SwiftUI health app for Apple Watch and iPhone. It compares sedentary heart rate to a personal baseline, displays measured HRV, scores sleep across six components, and logs drinks with optional reminders. The user interface is in Simplified Chinese.
+
+Version 1.5, build 20. MIT license. The repository is named Clamwatch and the Xcode project is named CalmWatch.xcodeproj. The app reads Apple Health data on each device. Paired devices exchange sleep summaries and recent drink entries. There is no developer-operated health data server.
+
+The pressure reference is a relative heart rate scale with a personal midpoint of 50. It does not measure psychological stress. The six-minute foreground refresh checks existing samples. It does not control Apple Watch sampling. The sleep score is computed by Clamwatch and differs from Apple's score.
+
+## Documentation
+
+- [English overview](https://raw.githubusercontent.com/Easyli1120/Clamwatch/main/README.en.md): Features, limits, and source build.
+- [中文首页](https://raw.githubusercontent.com/Easyli1120/Clamwatch/main/README.md): Screenshots and worked examples.
+- [Installation](https://raw.githubusercontent.com/Easyli1120/Clamwatch/main/docs/INSTALL.md): Simulators, Xcode signing, devices, and renewals.
+- [Architecture](https://raw.githubusercontent.com/Easyli1120/Clamwatch/main/docs/ARCHITECTURE.md): Targets, data flow, offline fallback, and troubleshooting.
+- [Calculation guide](https://raw.githubusercontent.com/Easyli1120/Clamwatch/main/docs/GUIDE.md): Baseline selection, alert gates, sleep scoring, and reminder windows.
+- [Privacy](https://raw.githubusercontent.com/Easyli1120/Clamwatch/main/PRIVACY.md): Permissions, persistence, and paired transfers.
+- [Changes](https://raw.githubusercontent.com/Easyli1120/Clamwatch/main/CHANGELOG.md): Changes by build number.
+
+## Reproducible examples
+
+- [Walkthrough](https://raw.githubusercontent.com/Easyli1120/Clamwatch/main/Examples/Walkthrough.swift): Three synthetic cases using the app's Swift sources. Run ./Scripts/demo.sh --json on macOS.
+- [Swift package](https://raw.githubusercontent.com/Easyli1120/Clamwatch/main/Package.swift): Run swift test on macOS without signing or paired hardware.
+- [Pressure assessment](https://raw.githubusercontent.com/Easyli1120/Clamwatch/main/Core/PressureAssessment.swift): Multi-signal alert logic, separate from the displayed number.
+- [Sleep scoring](https://raw.githubusercontent.com/Easyli1120/Clamwatch/main/Core/SleepScore.swift): Six component conversions and missing-data gates.
+- [Sleep reconciliation](https://raw.githubusercontent.com/Easyli1120/Clamwatch/main/Core/SleepRecordMerge.swift): Selection between local and companion summaries.
+- [Hydration scheduling](https://raw.githubusercontent.com/Easyli1120/Clamwatch/main/Core/HydrationReminderSchedule.swift): Default two-hour delay and daytime delivery window.

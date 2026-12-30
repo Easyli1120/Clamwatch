@@ -1,0 +1,20 @@
+cff-version: 1.2.0
+message: "If you use Clamwatch or its scoring code, please cite the software and identify the version or commit you tested."
+title: "Clamwatch (知息)"
+type: software
+authors:
+  - name: "Easyli1120 and Zhixi contributors"
+repository-code: "https://github.com/Easyli1120/Clamwatch"
+license: MIT
+version: "1.5+20"
+abstract: >-
+  A native SwiftUI application for Apple Watch and iPhone with local heart rate
+  and HRV comparisons, six-component sleep scoring, and hydration reminders.
+  Includes deterministic examples and tests for the on-device calculations.
+keywords:
+  - SwiftUI
+  - HealthKit
+  - watchOS
+  - heart rate variability
+  - sleep scoring
+  - hydration

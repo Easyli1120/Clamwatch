@@ -1,0 +1,31 @@
+name: Swift checks
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: swift-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  core:
+    name: Core, journal and examples
+    runs-on: macos-15
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        with:
+          persist-credentials: false
+      - name: Check documentation and tracked files
+        run: python3 Scripts/check_docs.py
+      - name: Run the Swift package tests
+        run: swift test --jobs 3
+      - name: Reproduce the three README examples
+        run: ./Scripts/demo.sh --json | python3 -m json.tool
+        shell: bash

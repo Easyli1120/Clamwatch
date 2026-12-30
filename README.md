@@ -1,58 +1,112 @@
-<div align="center">
-  <img src="App/Assets.xcassets/AppIcon.appiconset/AppIcon.png" width="80" height="80" alt="知息的薄荷色波纹图标">
-  <h1>知息 · Clamwatch</h1>
-  <p><strong>看懂一次心率变化，回顾一晚睡眠，抬腕记下一杯水。</strong></p>
-  <p>Apple Watch &amp; iPhone　·　SwiftUI + HealthKit　·　1.5（构建 17）　·　MIT</p>
-  <p><a href="#安装与首次使用">安装到设备</a>　·　<a href="#与其他产品怎么选">产品对比</a>　·　<a href="docs/GUIDE.md">完整算法</a>　·　<a href="#数据与隐私">数据与隐私</a>　·　<a href="#参与开发">参与开发</a></p>
-</div>
-
-**知息是一款为 Apple Watch 和 iPhone 开发的开源健康应用。** 它把静止心率与自己过去同一时段的记录比较，把一晚睡眠拆成六项可复算的分数，也让你抬腕点一下就能记水。
-
-你可以只在手表上看结果，也可以在手机上追溯细节。比如，心率升高时为什么仍显示「平稳」？从入睡到醒来有 8 小时，为什么只得 72 分？计算在设备上完成，无需注册，没有广告、内购或订阅。
+<p align="center">
+  <img src="docs/images/cover.png" width="100%" alt="知息 Clamwatch，Apple Watch 显示压力参考 59 和 HRV 54.2 ms，iPhone 展示睡眠分期与六项评分">
+</p>
 
 <p align="center">
-  <img src="docs/images/watch-pressure.png" width="28%" alt="手表显示 13:17 的 HRV 为 54.2 ms，下方压力估计为平稳">
+  <a href="https://github.com/Easyli1120/Clamwatch/actions/workflows/swift.yml"><img src="https://github.com/Easyli1120/Clamwatch/actions/workflows/swift.yml/badge.svg?branch=main" alt="Swift checks"></a>
+  &nbsp; <a href="README.en.md"><strong>English</strong></a>
+  &nbsp; · &nbsp; <a href="docs/INSTALL.md">安装到设备</a>
+  &nbsp; · &nbsp; <a href="#运行示例">运行示例</a>
+  &nbsp; · &nbsp; <a href="docs/ARCHITECTURE.md">架构图</a>
+  &nbsp; · &nbsp; <a href="docs/GUIDE.md">计算规则</a>
+  &nbsp; · &nbsp; <a href="CHANGELOG.md">更新记录</a>
+</p>
+
+# 知息 · Clamwatch
+
+**Clamwatch 是为 Apple Watch 和 iPhone 开发的开源健康应用。** 抬腕看静止心率和平时差多少，回顾昨晚的睡眠，或点一下记 300 mL 水。每个参考值都有计算规则，点开就能查测量时间和判断依据。
+
+当前版本为 **1.5（构建 20）**，使用 SwiftUI、HealthKit、Watch Connectivity 和 WidgetKit。个人基线和睡眠评分都在设备上计算。无需注册，没有广告、订阅或开发者服务器。采用 [MIT 许可证](LICENSE)。
+
+| 想了解什么 | 从这里开始 |
+| --- | --- |
+| 第一次使用 | [在模拟器体验](docs/INSTALL.md#用模拟器体验) · [安装到 iPhone 和 Apple Watch](#安装与首次使用) · [权限与隐私](PRIVACY.md) |
+| 核对计算方法 | [办公时如何判断](#为什么开会时心率升高手表没有立刻提醒) · [睡眠评分怎么算](#睡眠评分) · [与 StressWatch 和 Apple 健康对比](#与其他产品怎么选) |
+| 想读源码或二次开发 | [双端数据流](docs/ARCHITECTURE.md) · [可运行的 Swift 示例](Examples/Walkthrough.swift) · [测试入口](#参与开发) · [贡献指南](CONTRIBUTING.md) |
+
+## 手表上只有三页
+
+<p align="center">
+  <img src="docs/images/watch-pressure.png" width="28%" alt="手表首页，压力参考为 59，状态为平稳，HRV 为 54.2 ms">
   &nbsp;
-  <img src="docs/images/watch-water.png" width="28%" alt="手表今日饮水页，轻点一次加 250 毫升水">
+  <img src="docs/images/watch-water.png" width="28%" alt="手表今日饮水页，轻点一次加 300 毫升水">
   &nbsp;
   <img src="docs/images/watch-sleep.png" width="28%" alt="手表睡眠卡片，得分 92，实际睡眠 7 小时 50 分钟">
 </p>
 
-**手表只有三个主页面。** 左右滑动切换，点左上角齿轮调整设置。在设置的「显示」一栏可以更换三页共用的主题，也可以把首页大数字从 HRV 换成安静时心率或静息心率。
+首页先显示「压力参考」，下方默认显示 HRV。左右滑动切换页面，点左上角齿轮调整设置。在「显示」一栏可以更换三页共用的主题，也可以把下方的 HRV 换成安静时心率或静息心率。
 
 | 在手表上 | 在 iPhone 上 |
 | --- | --- |
-| [HRV 与压力](#心率与压力)　点 HRV 看最近 5 条记录，点「压力估计」看最近 6 分钟的静止心率中位数和测量时间 | 看个人常见范围、同期 HRV 和最近睡眠。在 7 天或 30 天趋势图上选日期，再点「查看当天 … 条读数」 |
-| [今日饮水](#饮水记录与提醒)　点一次记 250 mL 水，其他饮品用数码表冠选择 | 点近 7 天的柱形图，查当天喝了几杯、分别喝了什么、何时记录 |
+| [压力与 HRV](#心率与压力)　点「压力参考」看静止心率、测量时间和判断依据，点下方 HRV 看最近 5 条记录 | 进入「压力」页先看心率估计，再核对同期 HRV 和最近睡眠。在 7 天或 30 天趋势图上选日期，再点「查看当天 … 条读数」 |
+| [今日饮水](#饮水记录与提醒)　点一次记 300 mL 水，其他饮品用数码表冠选择 | 点近 7 天的柱形图，查当天喝了几杯、分别喝了什么、何时记录 |
 | [睡眠](#睡眠评分)　点睡眠卡片，左右滑动回看不同日期，点「六项评分」看分项 | 沿着睡眠分期图轻点或拖动，查看每段睡眠的起止时间，再对照分数 |
 
-> **第一次来？** 目前提供源码安装，需要 Mac 和 Xcode。可以[用模拟数据先体验](docs/INSTALL.md#用模拟器体验)，也可以[直接安装到自己的手机和手表](#安装与首次使用)。手机和手表截图分别使用独立的模拟数据。
+> 所有截图都使用模拟数据。手机冷启动默认进入「压力」，从后台回来会保留当前页。
 
-## 在手机上看懂手表的数字
+## 从读数到明细
 
-<p align="center">
-  <img src="docs/images/phone-sleep.png" width="30%" alt="iPhone 睡眠页，90 分，睡眠分期图显示夜间清醒 10 分钟">
-  &nbsp;
-  <img src="docs/images/phone-pressure.png" width="30%" alt="iPhone 压力页，静止心率 72 次每分，比个人参考高 6 次，状态为平稳">
-  &nbsp;
-  <img src="docs/images/phone-water.png" width="30%" alt="iPhone 饮水记录页，今天已记录 4 杯共 1100 毫升，下方是近七天趋势">
-</p>
+<table>
+  <tr>
+    <th width="34%">睡眠分期</th>
+    <th width="34%">个人基线</th>
+    <th width="32%">腕上记饮品</th>
+  </tr>
+  <tr>
+    <td valign="top" align="center"><img width="100%" src="docs/images/phone-sleep.png" alt="iPhone 睡眠页，90 分，清醒 10 分钟"></td>
+    <td valign="top" align="center"><img width="100%" src="docs/images/phone-pressure.png" alt="iPhone 压力页，静止心率 72 次每分，个人参考为 66，压力参考为 59"></td>
+    <td valign="middle" align="center"><img width="94%" src="docs/images/watch-choose-drink.png" alt="用数码表冠选择茶，初始容量 300 mL"><br><br><img width="94%" src="docs/images/watch-undo.png" alt="记水后累计 650 mL，可在原位置撤销"></td>
+  </tr>
+</table>
 
-- **左图的 8 小时去了哪里？** 从 23:30 到 07:30 共 8 小时。中间有 10 分钟明确清醒，所以实际睡了 7 小时 50 分钟。分期图中的空白代表缺少明确记录，不会自动算成清醒。
-- **中图的心率高了 6 次，为什么仍是「平稳」？** 过去 8 个可比日期的个人参考是每分钟 66 次。这次为 72 次，高约 9.1%，还没超过「心率上浮」所需的 10% 门槛。点「为什么这样判断？」还可以核对这次心率是否超出个人常见范围。
-- **右图的 1,100 mL 包括茶吗？** 包括。4 杯合计记录了 1,100 mL，茶和水都按实际容量计入。图中的 2,000 mL 是示例用户设置的目标，首次安装时目标留空。
+- **左图的 8 小时去了哪里？** 从 23:30 到 07:30 共 8 小时，中途清醒 10 分钟，实际睡了 7 小时 50 分钟。分期图中的空白代表缺少明确记录。
+- **中图的心率高了 6 次，为什么仍是「平稳」？** 同时段的个人中位数为每分钟 66 次。这次为 72 次，高约 9.1%，压力参考为 **59**，还没超过「心率上浮」所需的 10% 门槛。
+- **右图的茶也算进总量吗？** 茶和水都按实际容量记录。先把茶从默认的 300 mL 改为 350 mL，再一键记 300 mL 水，共 650 mL。6 秒内撤销这杯水，总量就回到 350 mL。
+
+## 运行示例
+
+在装有 Swift 工具链的 Mac 上，三行命令就能跑通三组模拟数据，无需连接设备、授权健康数据或设置签名。
+
+```sh
+git clone https://github.com/Easyli1120/Clamwatch.git
+cd Clamwatch
+./Scripts/demo.sh
+```
+
+```text
+知息 · 模拟数据
+静止心率  平时 66，现在 72 次/分 → 压力参考 59 · 平稳
+睡眠评分  72 分（时长 100，长中断 20，连续性 71，实际睡眠占比 90，REM 占比 100，深睡占比 53）
+饮水提醒  17:01 记录 → 次日 09:00 提醒
+```
+
+[示例程序](Examples/Walkthrough.swift)直接编译应用使用的 [Core](Core) 源码。试着改一条记录再运行，结果偏离预期时脚本会指出受影响的算例。需要结构化输出时运行 `./Scripts/demo.sh --json`。
+
+| 输入 | 结果怎样产生 | 对照测试 |
+| --- | --- | --- |
+| 8 个可比日期，加 1 次静止心率 | [个人基线](Core/PulseEstimate.swift) → [参考值与过期处理](Core/LivePressure.swift) | [HRV 缺失时仍可显示](Tests/LivePressureTests.swift) |
+| 4 段跨午夜的睡眠与清醒记录 | [主睡眠聚合](Core/MainSleepSessions.swift) → [分项和总分](Core/SleepScore.swift) | [睡得同样久，连续性不同](Tests/SleepScoreTests.swift) |
+| 17:01 刚喝完水，提醒窗口在 19:00 结束 | [计算两小时后是否仍在窗口内](Core/HydrationReminderSchedule.swift) | [截止时间与跨日](Tests/HydrationReminderScheduleTests.swift) |
+
+> 构建 20 的 Swift Package 包含 **123 项测试**。它们检验计算规则、缺失数据、去重、排程和日志读写。医疗有效性、传感器精度和后台实际送达时间不在这些测试的验证范围内。
 
 ## 心率与压力
 
-### 54.2 ms 和「平稳」分别表示什么
+### 压力参考 59 和 HRV 54.2 ms 分别表示什么
 
-**心率**告诉你一分钟跳多少次。**心率变异性（HRV）**描述相邻心跳的间隔有多大变化。假设一组心跳间隔为 1 秒、1 秒，另一组为 0.9 秒、1.1 秒。两组的平均间隔都是 1 秒，后一组的波动更大。知息首页默认显示 Apple 健康中的 SDNN，即一段记录里正常心跳间隔的标准差，单位为毫秒。[Apple 对 SDNN 的定义](https://developer.apple.com/documentation/healthkit/hkquantitytypeidentifier/heartratevariabilitysdnn)
+**压力参考**用 0–100 表示静止心率相对自己平时的变化。同时段的个人中位数对应 50，心率每高 1% 加 1，每低 1% 减 1。结果四舍五入，最低 0，最高 100。上例中，50 加上 9.1，取整得到 59。
 
-手表截图里的 **54.2 ms** 是 13:17 的记录。**「平稳」**描述最近的静止心率与个人平时水平的关系。两者可以来自不同时间。即使 HRV 数字暂时没变，新的心率记录也可能让压力状态发生变化。知息不会把每分钟心跳次数换算成一个 HRV 值。
+这是知息自定义的显示刻度，不能当作心理压力百分比或医学量表。心率在个人历史中的百分位单独显示。HRV 和睡眠用于解释变化和判断是否提醒，不直接给这个数值加减分。
+
+**心率**告诉你一分钟跳多少次。**心率变异性（HRV）**描述相邻心跳的间隔有多大变化。假设一组心跳间隔为 1 秒、1 秒，另一组为 0.9 秒、1.1 秒。两组的平均间隔都是 1 秒，后一组的波动更大。手表首页下方的 HRV 默认显示 Apple 健康记录的 SDNN，即一段记录里正常心跳间隔的标准差，单位为毫秒。[Apple 对 SDNN 的定义](https://developer.apple.com/documentation/healthkit/hkquantitytypeidentifier/heartratevariabilitysdnn)
+
+手表上的 **54.2 ms** 来自一次 HRV 测量，时间可能与静止心率不同。知息不会用心率推算 HRV，也无需等到新的 HRV 才更新压力参考。点下方 HRV 可查看近 7 天的典型采样间隔，至少需 4 条同来源的有效自动记录。
+
+**看数值时先看测量时间。** 手表首页显示心率距今多久，点进详情可见具体时刻。 最新静止心率距今不足 15 分钟时可显示当前参考。可比历史不足 7 天时先显示静止心率和积累进度。满 15 分钟但未满 2 小时的数值标为「上次参考」，附测量时间，只供回看，不触发压力提醒。满 2 小时后不再显示该数值。已读取的睡眠及醒后保护时段与观察窗口重叠时暂停比较。
 
 | 你所在的位置 | 更新方式 |
 | --- | --- |
-| 手表应用在前台，或手机正在显示压力页 | 打开、返回前台时读取健康记录，之后每 **6 分钟**复查。系统送来新记录时可以提前更新。手动刷新同样只读已有样本 |
+| 手表应用在前台，或手机正在显示压力页 | 每次进入或返回前台立即读取已有记录，之后每 **6 分钟**复查。系统送来新记录时可以提前更新。手动刷新同样只读已有样本 |
 | 应用在后台 | 开启提醒后，手表收到系统交付的变化再核对条件。交付可能延后。若核对时静止心率已满 15 分钟或同期 HRV 已满 20 分钟，就跳过综合提醒 |
 | 表盘的「压力估计」 | 只用静止心率，点开才看应用里的综合判断。两者依据不同，状态可能不同 |
 | 表盘的「最近 HRV」 | 显示近 6 小时内的读数，矩形样式还显示时间。超过时限后表盘可能为空，应用里仍可回看 |
@@ -110,6 +164,8 @@
 
 在手机「睡眠」页点日期或左右箭头切换夜晚，日期按**醒来那天**归档。点「六项评分」查看每一项的原始值和得分。手表点睡眠卡片进入详情，有多晚记录时左滑看前一晚，右滑返回，也可点日期跳转。
 
+**手表离线也能看睡眠。** 授权后，手表直接读取本机的睡眠记录。iPhone 可补上手表缺少的夜晚，或提供同一晚明显更完整的摘要。手表优先采用记录完整、可以评分的主睡眠，质量相当时用手表本地记录。每晚只选一个来源，不拼接两端的分期。
+
 ### 一晚 72 分是怎么算出来的
 
 另取一个[测试样例](Tests/SleepScoreTests.swift)。从入睡到最后醒来刚好 8 小时。前 192 分钟是核心睡眠，接着清醒 48 分钟，随后快速眼动和深睡各 120 分钟。真正睡着的时间合计 **432 分钟，也就是 7 小时 12 分钟**。
@@ -140,7 +196,7 @@
 
 ## 饮水记录与提醒
 
-**一杯常喝的水只点一次。** 在手机或手表点「＋ 250 mL 水」。误触后有 6 秒可以在原设备撤销。点「其他饮品」可选茶、咖啡、牛奶、水或其他饮品，调整容量后点「记录」。手表可转动数码表冠选择，点容量还能自定义毫升数。
+**一杯常喝的水只点一次。** 在手机或手表点「＋ 300 mL 水」。误触后有 6 秒可以在原设备撤销。点「其他饮品」可选茶、咖啡、牛奶、水或其他饮品，容量默认 300 mL，按需调整后点「记录」。手表可转动数码表冠选择，点容量还能自定义毫升数。
 
 饮水提醒由手表安排。默认使用「喝完再计时」，每天 **09:00–19:00** 提醒。每一杯都会重新计时，只安排下一次提醒。
 
@@ -230,7 +286,7 @@ open CalmWatch.xcodeproj
 2. **连接设备。** 用数据线连接 iPhone 与 Mac，保持手机和配对手表解锁，按提示信任 Mac 并在两端启用开发者模式。等 Xcode 能选择对应设备。[设备连接与配对](docs/INSTALL.md#连接与开发者模式)
 3. **先装手机。** 选 `CalmPhone` 和自己的 iPhone，按 **⌘R**。确认「知息」可打开。
 4. **再装手表。** 在 iPhone 的 **Watch → 我的手表 → 可用 App** 找到「知息」并安装。若已自动安装，直接打开即可。如果没有出现，回到 Xcode，选 `CalmWatch` 和配对手表，按 **⌘R**。表盘组件 `CalmGlance` 随手表应用一起安装。
-5. **按需授权。** 手机端打开「睡眠 → 允许读取睡眠」，再点「同步 → 立即同步」。手表端打开压力估计，按提示允许读取心率和 HRV。需要提醒时再允许通知。只记饮品可以跳过健康读取。
+5. **按需授权。** 在手表睡眠详情点「允许读取睡眠」。如需手机补充历史记录，在 iPhone 的「睡眠」页也点「允许读取睡眠」。在手表点「压力参考」，按提示允许读取心率和 HRV。需要提醒时再允许通知。只记饮品可以跳过健康读取。
 
 **续签时保留原来的团队和应用标识。** 免费 Personal Team 的开发描述文件有效期为 7 天，能否为三个目标签出所需能力以 Xcode 为准。更新时用原配置重新构建覆盖安装，先删除应用可能丢失日志。[Apple 账户限制](https://developer.apple.com/help/account/basics/about-your-developer-account) · [完整安装与续签指南](docs/INSTALL.md#更新与续签)
 
@@ -241,7 +297,7 @@ open CalmWatch.xcodeproj
 | 内容 | 数据从哪里来 | 手机和手表如何配合 |
 | --- | --- | --- |
 | 心率和 HRV | 各自的 HealthKit 数据库 | 知息不在两端之间转发原始心率和 HRV。两边可读时间范围、权限和同步进度可能不同 |
-| 睡眠 | iPhone 读取最近 24 个本地自然日的睡眠记录 | 手机按醒来日期生成摘要发给手表。逐段分期时间线留在手机上，手表可以回看已收到的摘要 |
+| 睡眠 | 两端各自读取本机最近 24 个本地自然日内获准访问的睡眠记录 | iPhone 按醒来日向手表发送睡眠摘要。手表可请求更新，不向手机发送原始睡眠记录或分期 |
 | 饮水 | 哪台设备记录，就保存在哪台设备 | 双向交换今天和此前 7 个自然日的饮品，按记录编号合并。手机图表展示含今天的近 7 天。饮水不会写入 Apple 健康 |
 
 **配对同步不提供完整备份。** 原始饮品日志不会因图表只显示 7 天就自动清除。删除应用或换机时，旧记录可能无法恢复。通知和表盘也可能显示读数，在意旁人看到时请调整通知预览和表盘设置。[权限、保存位置与删除说明](PRIVACY.md)
@@ -251,12 +307,12 @@ open CalmWatch.xcodeproj
 <details>
 <summary><strong>表盘没有 HRV，应用里却有数字，应该看哪里？</strong></summary>
 
-先看应用里数字下方的测量时间。表盘只展示最近 6 小时的记录，应用里还能看到 6 小时以前的最后一次记录。若 Apple 健康也没有更新，连续点「刷新读数」无法让手表多测一次。若健康已有新记录，检查手表端知息的 HRV 读取权限。
+点手表首页下方的 HRV，查看测量时间。表盘只展示最近 6 小时的记录，应用里还能看到 6 小时以前的最后一次记录。若 Apple 健康也没有更新，连续点「刷新读数」无法让手表多测一次。若健康已有新记录，检查手表端知息的 HRV 读取权限。
 
 </details>
 
 <details>
-<summary><strong>为什么有了第一晚睡眠评分，手表首页仍显示「积累中」？</strong></summary>
+<summary><strong>为什么有了第一晚睡眠评分，手表还在积累心率记录？</strong></summary>
 
 单晚分数只需要那晚的记录完整。压力估计还要有足够多可比日期的静止心率，综合提醒另需同期 HRV 和个人睡眠对照。刚安装时就可以利用已有的健康记录。静止心率指系统标为静止时测得的样本，趋势页里的「静息心率」则是日指标，两者不能互相补齐。
 
@@ -265,7 +321,7 @@ open CalmWatch.xcodeproj
 <details>
 <summary><strong>iPhone 已有昨晚的分数，手表显示的还是昨天，怎么办？</strong></summary>
 
-先确认手机「健康」里对应醒来日有数据，再打开知息 **睡眠 → 同步 → 立即同步**，查看「最近读取」和「可读睡眠日」。然后在手表睡眠详情点「从 iPhone 同步」。离线时手表可能保留上一次的结果。若手机成功查询到零条并把空摘要送达手表，手表上的旧摘要会清空。
+首次使用先在手表睡眠详情点「允许读取睡眠」。之后点「刷新睡眠」，手表会重读本地记录，同时向手机请求更新。若仍缺少昨晚的数据，在 iPhone 打开知息 **睡眠 → 同步 → 立即同步**，查看「最近读取」和「可读睡眠日」。请求未能即时送达时可排队等待系统交付。手机发来的空摘要只会清除手机提供的记录，手表本地可读的睡眠仍能显示。
 
 </details>
 
@@ -280,12 +336,14 @@ open CalmWatch.xcodeproj
 
 ## 参与开发
 
+[架构图与调试路径](docs/ARCHITECTURE.md) · [版本变化](CHANGELOG.md) · [源码与文档索引](llms.txt) · [GitHub Actions](https://github.com/Easyli1120/Clamwatch/actions/workflows/swift.yml)
+
 核心计算通过 Swift Package 单独组织。想核对一条判断，在 Mac 的项目根目录运行 `swift test`，无需连接手表或配置个人签名。
 
 | 想改什么 | 从这里读代码 | 用什么验证 |
 | --- | --- | --- |
 | 静止心率、HRV 和压力提醒 | [心率比较](Core/PulseEstimate.swift) → [综合判断](Core/PressureAssessment.swift) → [通知](Core/PressureNotice.swift) | [压力场景](Tests/PressureAssessmentTests.swift)、[前台复查](Tests/PressureCadenceTests.swift) |
-| 睡眠与六项分数 | [选择主睡眠](Core/MainSleepSessions.swift) → [计分](Core/SleepScore.swift) → [配对同步](Phone/PhoneSleepSync.swift) | [睡眠聚合](Tests/MainSleepSessionsTests.swift)、[分项计分](Tests/SleepScoreTests.swift) |
+| 睡眠与六项分数 | [选择主睡眠](Core/MainSleepSessions.swift) → [计分](Core/SleepScore.swift) → [配对同步](Phone/PhoneSleepSync.swift) → [手表选取记录](Core/SleepRecordMerge.swift) | [睡眠聚合](Tests/MainSleepSessionsTests.swift)、[分项计分](Tests/SleepScoreTests.swift)、[双端记录选择](Tests/SleepRecordMergeTests.swift) |
 | 饮水与提醒 | [本机日志](Journal/JournalStore.swift) → [跨端合并](Journal/DrinkSnapshot.swift) → [提醒时间](Core/HydrationReminderSchedule.swift) | [饮品与容量](Tests/JournalDrinksTests.swift)、[跨日排程](Tests/HydrationReminderScheduleTests.swift) |
 | 界面和表盘 | [手表](App/CalmWatchApp.swift) · [手机](Phone/CalmPhoneApp.swift) · [表盘](Widget/CalmGlance.swift) | 在 Xcode 选择专用手表模拟器，运行 [WatchFlows](UITests/WatchFlows.swift) |
 

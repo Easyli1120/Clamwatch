@@ -38,3 +38,10 @@ swift test --filter SleepScoreTests
 - 保持旧记录可读。变更同步格式时，考虑手机和手表分别升级的过程。
 - 提交前检查 `git diff --cached --check` 和 `git diff --cached --stat`。本地签名只放在已忽略的 `Config/Local.xcconfig`。
 - 只贡献自己有权按本项目 [MIT 许可证](LICENSE)公开的代码和素材。
+
+## 复现项目首页
+
+- 执行 `./Scripts/demo.sh`，用固定的模拟记录运行应用的 Swift 核心代码。加上 `--json` 可查看结构化结果，示例值变化时请同时核对实现、测试和文档。
+- 执行 `python3 Scripts/check_docs.py`，检查已纳入 Git 的文件名和文档相对路径。它只覆盖已知的本机文件类型，仍需手动检查暂存内容和截图。
+- [Swift checks](.github/workflows/swift.yml) 在 macOS 上执行文档检查、Swift Package 测试与演示。完整的 Xcode 构建和设备验证单独进行。
+- 封面由 [cover.html](docs/artwork/cover.html) 直接引用项目图标和模拟器截图。用 1600 × 656、缩放 100% 的浏览器视口渲染，截图存为 `docs/images/cover.png`。发布前确认画面使用模拟数据。
