@@ -131,6 +131,7 @@ final class WatchFlows: XCTestCase {
         XCTAssertTrue(shortcut.waitForExistence(timeout: 5))
         let status = XCTNSPredicateExpectation(predicate: NSPredicate(format: "value CONTAINS '平稳'"), object: shortcut)
         XCTAssertEqual(XCTWaiter.wait(for: [status], timeout: 7), .completed, shortcut.debugDescription)
+        XCTAssertTrue((shortcut.value as? String)?.contains("59") == true)
         capture("PressureHome")
         shortcut.tap()
         XCTAssertTrue(summary.waitForExistence(timeout: 5), app.debugDescription)
@@ -151,6 +152,29 @@ final class WatchFlows: XCTestCase {
         XCTAssertTrue(sleep.isHittable)
         XCTAssertFalse(app.staticTexts.matching(NSPredicate(format: "label CONTAINS '近期活动' OR label BEGINSWITH '活动  ·'")).firstMatch.exists)
         capture("PulseDetails")
+    }
+
+    func testPressureWithoutHRVAndPreviousReference() {
+        let app = XCUIApplication()
+        app.launchArguments = ["-pulseAccessRequested", "YES", "-signalKind", "hrv", "-AppleLocale", "zh_CN"]
+        app.launchEnvironment["ZHIXI_TEST_HRV"] = "empty"
+        for (fixture, label, value, state) in [
+            ("available", "压力参考", "59", "平稳"),
+            ("previous", "上次参考", "59", "待更新"),
+            ("learning", "静止心率", "72", "3/7")
+        ] {
+            app.launchEnvironment["ZHIXI_TEST_PULSE"] = fixture
+            app.launch()
+            let home = app.buttons["showPulse"].firstMatch
+            XCTAssertTrue(home.waitForExistence(timeout: 8))
+            let match = NSPredicate(format: "label == %@ AND value CONTAINS %@ AND value CONTAINS %@", label, value, state)
+            XCTAssertEqual(XCTWaiter.wait(for: [XCTNSPredicateExpectation(predicate: match, object: home)],
+                                         timeout: 8), .completed, home.debugDescription)
+            XCTAssertTrue(home.isHittable)
+            XCTAssertTrue(app.buttons["reading"].firstMatch.isHittable)
+            capture("Pressure-" + fixture)
+            app.terminate()
+        }
     }
 
     func testPressureRechecksWhileDashboardStaysOpen() {
@@ -187,6 +211,30 @@ final class WatchFlows: XCTestCase {
         XCTAssertTrue(value.label.contains("54.2"))
         XCTAssertTrue(app.staticTexts["readingDetailTime"].firstMatch.label.contains("测量于"))
         capture("HRVDetail")
+        let interval = app.staticTexts["hrvSamplingInterval"].firstMatch
+        scrollTo(interval, in: app)
+        XCTAssertTrue(interval.label.contains("分钟"))
+        capture("HRVInterval")
+    }
+
+    func testWatchSleepAuthorizationWithoutPhone() {
+        // No preview or paired app. Exercise the real local HealthKit query on a simulator.
+        let app = openSleep()
+        let access = app.buttons["allowWatchSleep"].firstMatch
+        let refresh = app.buttons["refreshPhoneSleep"].firstMatch
+        if access.exists {
+            scrollTo(access, in: app)
+            capture("SleepAccess")
+            access.tap()
+            acceptWatchPermissions(untilEnabled: refresh)
+        }
+        XCTAssertTrue(refresh.waitForExistence(timeout: 6), app.debugDescription)
+        scrollTo(refresh, in: app)
+        XCTAssertTrue(refresh.wait(for: \.isEnabled, toEqual: true, timeout: 15))
+        refresh.tap()
+        XCTAssertTrue(refresh.wait(for: \.isEnabled, toEqual: true, timeout: 15))
+        XCTAssertFalse(app.staticTexts["请将 iPhone 放在附近，打开手机上的「知息」同步睡眠。"].exists)
+        capture("SleepStandalone")
     }
 
     func testSleepPagesSwitchInBothDirections() {
@@ -198,8 +246,11 @@ final class WatchFlows: XCTestCase {
         let score = app.descendants(matching: .any)["sleepScoreValue"].firstMatch
         XCTAssertEqual(score.value as? String, "92 分")
         capture("SleepDetail")
+        let source = app.staticTexts["sleepSource"].firstMatch
+        XCTAssertTrue(source.label.contains("手表读取"), source.label)
         swipePage(app)
         XCTAssertEqual(duration.value as? String, "6小时", app.debugDescription)
+        XCTAssertTrue(source.label.contains("iPhone 同步"), source.label)
         XCTAssertNotEqual(picker.label, original)
         XCTAssertNotEqual(score.value as? String, "92 分")
         XCTAssertTrue((score.value as? String)?.hasSuffix(" 分") == true)
@@ -268,16 +319,18 @@ final class WatchFlows: XCTestCase {
         let before = try XCTUnwrap(drinks.value as? String)
         let quick = app.buttons["quickWater"].firstMatch
         XCTAssertTrue(quick.isHittable)
+        XCTAssertEqual(quick.label, "记录 300 毫升水")
+        let previous = try XCTUnwrap(Int(before.prefix(while: { $0 != "m" }).filter { $0.isNumber }))
+        // Keep screenshot capture and polling outside the six-second undo window.
+        capture("Water")
+        let undo = app.buttons["undoDrink"].firstMatch
         quick.tap()
         _ = allowCalmWatchNotifications(in: XCUIApplication(bundleIdentifier: "com.apple.Carousel"))
-        let undo = app.buttons["undoDrink"].firstMatch
-        XCTAssertTrue(undo.waitForExistence(timeout: 3))
-        XCTAssertNotEqual(drinks.value as? String, before)
-        capture("WaterUndo")
+        let recorded = drinks.value as? String
         undo.tap()
+        XCTAssertTrue(recorded?.hasPrefix("今日饮用 \((previous + 300).formatted()) mL") == true)
         XCTAssertTrue(quick.waitForExistence(timeout: 3))
         XCTAssertEqual(drinks.value as? String, before)
-        capture("Water")
         _ = showPage("recovery", in: app)
         capture("Sleep")
     }
@@ -354,11 +407,13 @@ final class WatchFlows: XCTestCase {
         }
         let picker = app.descendants(matching: .any)["drinkKind"].firstMatch
         XCTAssertTrue(picker.waitForExistence(timeout: 5), app.debugDescription)
-        XCTAssertTrue(save.label.contains("茶"), save.debugDescription)
+        XCTAssertEqual(save.label, "记录 300 毫升茶")
         capture("DrinkChoice")
         let volume = app.buttons["drinkVolume"]
         scrollTo(volume, in: app)
+        XCTAssertEqual(volume.label, "摄入量 300 毫升")
         volume.tap()
+        XCTAssertTrue(app.buttons["drinkVolume300"].waitForExistence(timeout: 5))
         let amount = app.buttons["drinkVolume350"]
         scrollTo(amount, in: app)
         amount.tap()
@@ -566,7 +621,7 @@ final class WatchFlows: XCTestCase {
         let deadline = Date().addingTimeInterval(45)
         while Date() < deadline {
             if allowCalmWatchNotifications(in: watchSystem) { continue }
-            if toggle.exists && toggle.value as? String == "1" { return }
+            if toggle.exists && (toggle.elementType == .button || toggle.value as? String == "1") { return }
             if review.exists && review.isHittable {
                 review.tap()
                 continue

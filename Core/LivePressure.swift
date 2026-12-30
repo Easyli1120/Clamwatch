@@ -9,6 +9,8 @@ struct LivePressure: Equatable, Sendable {
 
     let state: State
     let measuredAt: Date?
+    private(set) var referenceValue: Int?
+    var isPrevious: Bool { state == .stale && referenceValue != nil }
 
     init(assessment: PressureAssessment, now: Date = .now) {
         let pulse = assessment.pulse
@@ -16,9 +18,16 @@ struct LivePressure: Equatable, Sendable {
         if assessment.state == .waking { state = .waking; return }
         guard let time = pulse.measuredAt, time <= now else { state = .noReading; return }
         guard now.timeIntervalSince(time) < PulseEstimate.freshness,
-              let bpm = pulse.recentBPM else { state = .stale; return }
+              let bpm = pulse.recentBPM else {
+            state = .stale
+            if now.timeIntervalSince(time) < PulseEstimate.previousLimit {
+                referenceValue = pulse.relativeLoad ?? assessment.previousReferenceValue
+            }
+            return
+        }
         guard let center = pulse.referenceBPM, let lower = pulse.lowerBPM, let upper = pulse.upperBPM
         else { state = .learning; return }
+        referenceValue = pulse.relativeLoad
 
         // An isolated reading can describe the pulse. It cannot confirm elevated load.
         let hrvFresh = assessment.hrv.map { PressureAssessment.isFreshHRV($0.date, at: now) } ?? false

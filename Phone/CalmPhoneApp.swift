@@ -20,7 +20,8 @@ struct CalmPhoneApp: App {
         if PreviewRecords.enabled, let selection = ProcessInfo.processInfo.environment["ZHIXI_PREVIEW_TAB"],
            let index = Int(selection), (0...2).contains(index) { return index }
         #endif
-        return 0
+        // Default only on a cold launch. Resuming keeps the user's current task.
+        return 1
     }()
 
     var body: some Scene {

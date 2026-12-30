@@ -1,7 +1,8 @@
 import Foundation
 import HealthKit
 
-struct PhoneSleepReader {
+/// Reads only the sleep records visible in the local device's HealthKit store.
+struct SleepHealthReader: Sendable {
     let store = HKHealthStore()
     let type = HKCategoryType(.sleepAnalysis)
 
@@ -10,7 +11,7 @@ struct PhoneSleepReader {
         let calendar = Calendar.current
         let firstDay = calendar.date(byAdding: .day, value: -23, to: calendar.startOfDay(for: now))!
         var start = min(now, max(firstDay, store.earliestPermittedSampleDate()))
-        if #available(iOS 27, *), let bound = try await store.earliestAuthorizedSampleDate(for: [type])[type] {
+        if #available(iOS 27, watchOS 27, *), let bound = try await store.earliestAuthorizedSampleDate(for: [type])[type] {
             start = min(now, max(start, bound))
         }
         let predicate = HKQuery.predicateForSamples(withStart: start, end: now)
@@ -45,7 +46,11 @@ struct PhoneSleepReader {
         let message: String?
         if !nights.isEmpty { message = nil }
         else if samples.isEmpty {
+            #if os(watchOS)
+            message = "手表暂未读到睡眠。请检查睡眠记录和「知息」的睡眠读取权限。"
+            #else
             message = "最近 24 天没有可读取的睡眠。请在 iPhone「健康」确认睡眠记录和「知息」的读取权限。"
+            #endif
         } else {
             let asleep = inputs.filter { $0.stage != .awake }
             if asleep.isEmpty { message = "已读到健康记录，其中没有标记为睡着的时段。" }

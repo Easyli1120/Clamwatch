@@ -26,7 +26,7 @@ struct PhonePressureHome: View {
 private struct PhoneHistoryView: View {
     private let revision: Int
     private enum Content {
-        case loading, authorize, data(SignalAnalysis), pulse([TimedValue], [TimedValue], Bool), unavailable(String)
+        case loading, authorize, data(SignalAnalysis), pulse([TimedValue], [TimedValue]?, Bool), unavailable(String)
     }
 
     @Environment(\.scenePhase) private var phase
@@ -93,7 +93,7 @@ private struct PhoneHistoryView: View {
             VStack(spacing: 16) {
                 Label(stressMode ? "了解近期身体变化" : kind == .hrv ? "心率变异性 (HRV)" : kind.label,
                       systemImage: "waveform.path.ecg").font(.headline).foregroundStyle(PhoneStyle.accent)
-                Text(stressMode ? "知息将苹果健康标记为静止的心率与平时对照，再结合实测 HRV 和睡眠记录估计压力。" : "允许读取「健康」中的\(kind.label)，即可查看近 7 天或 30 天的变化。")
+                Text(stressMode ? "知息将苹果健康标记为静止的心率与平时对照，给出压力参考。实测 HRV 和睡眠记录可帮助解释变化。" : "允许读取「健康」中的\(kind.label)，即可查看近 7 天或 30 天的变化。")
                     .font(.body).foregroundStyle(PhoneStyle.muted).lineSpacing(4)
                 Button { Task { await requestAccess() } } label: {
                     Text(requesting ? "正在请求…" : stressMode ? "选择读取权限" : kind == .hrv ? "允许读取 HRV" : kind == .restingHeartRate ? "允许读取静息心率" : "允许读取心率")
@@ -152,15 +152,25 @@ private struct PhoneHistoryView: View {
                 return
             }
             let now = Date.now
-            let samples = try await reader.quantities(selected, days: stressMode ? 32 : 60, now: now)
-            guard !Task.isCancelled, loadID == request, selected == kind else { return }
             if stressMode {
                 async let authorization = reader.needsPressureRequest()
-                let hrv = (try? await reader.quantities(.hrv, days: 32, now: now)) ?? []
-                let needsAccess = await authorization
+                async let variability = try? reader.quantities(.hrv, days: 32, now: now)
+                let samples = try await reader.quantities(selected, days: 32, now: now)
                 guard !Task.isCancelled, loadID == request, selected == kind else { return }
-                content = .pulse(samples, hrv, needsAccess)
+
+                // Keep the completed card during a recheck of the same pulse. Never
+                // pair a changed pulse with HRV from the previous read.
+                if case let .pulse(previous, _, needsAccess) = content {
+                    if previous != samples { content = .pulse(samples, nil, needsAccess) }
+                } else {
+                    content = .pulse(samples, nil, false)
+                }
+                let (hrv, needsAccess) = await (variability, authorization)
+                guard !Task.isCancelled, loadID == request, selected == kind else { return }
+                content = .pulse(samples, hrv ?? [], needsAccess)
             } else {
+                let samples = try await reader.quantities(selected, days: 60, now: now)
+                guard !Task.isCancelled, loadID == request, selected == kind else { return }
                 content = .data(SignalAnalysis(samples: samples, kind: selected, now: now))
             }
         } catch {

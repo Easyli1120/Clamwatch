@@ -83,6 +83,16 @@ struct SleepScoreView: View {
                 .font(.footnote)
                 .foregroundStyle(.secondary)
 
+                if !sleep.didRequest {
+                    Button(sleep.authorizing ? "正在授权…" : "允许读取睡眠") {
+                        Task { await sleep.requestAccess() }
+                    }
+                    .disabled(sleep.authorizing)
+                    .accessibilityIdentifier("allowWatchSleep")
+                    Text("直接读取手表记录，iPhone 可补全历史。")
+                        .font(.caption2).foregroundStyle(.secondary)
+                }
+
                 HStack(spacing: 6) {
                     Text(value.map { "\($0) 分" } ?? "暂无总分")
                         .font(.system(value == nil ? .headline : .title, design: .rounded, weight: .semibold))
@@ -133,46 +143,39 @@ struct SleepScoreView: View {
                     }
                     .accessibilityIdentifier("sleepScoreDetails")
                 }
-                if night == nil { syncButton }
                 if let reason = explanation(for: score) {
                     Text(reason).font(.footnote).foregroundStyle(.secondary)
                         .accessibilityIdentifier("sleepScoreReason")
                 }
-                if let snapshot = sleep.snapshot {
-                    Text("iPhone 健康 · 同步于 " + snapshot.generatedAt.formatted(.dateTime.month().day().hour().minute(.twoDigits)))
+                if let night, let source = sleep.sourceText(for: night) {
+                    Text(source)
                         .font(.caption2).foregroundStyle(.secondary)
                         .accessibilityIdentifier("sleepSource")
                 }
-                if night != nil, let status = sleep.status {
+                if let status = sleep.status {
                     Text(status).font(.footnote).foregroundStyle(.secondary)
                 }
-                if night != nil { syncButton }
+                if sleep.didRequest { syncButton }
             }
             .padding(.horizontal, 2)
         }
     }
 
     private var syncButton: some View {
-        Button(sleep.isRequesting ? "正在同步…" : "从 iPhone 同步") { sleep.refresh() }
+        Button(sleep.isRequesting ? "正在读取…" : "刷新睡眠") { sleep.refresh(manual: true) }
             .disabled(sleep.isRequesting)
             .accessibilityIdentifier("refreshPhoneSleep")
     }
 
     private func explanation(for score: SleepScore?) -> String? {
-        guard let score else {
-            if let status = sleep.status { return status }
-            if let snapshot = sleep.snapshot {
-                return snapshot.message ?? "iPhone 健康没有返回可读取的睡眠时段。请在手机检查昨晚的记录和「知息」的睡眠读取权限。"
-            }
-            return sleep.isRequesting ? "正在向 iPhone 请求睡眠记录…" : "首次使用，请在 iPhone 打开「知息」，允许读取健康中的睡眠。"
-        }
+        guard let score else { return nil }
         switch score.unavailableReason {
         case .shortSleep: return "这段睡眠不足 2 小时，无法计算整晚总分。"
         case .incomplete: return "尚未读到完整睡眠。刚醒时，可在半小时后刷新。"
         case .conflictingStages: return "睡着与清醒的记录有较长重叠，无法可靠评分。"
         case .missingTime: return "这段睡眠中途有较长的记录缺口。"
         case .insufficientStages: return "睡眠分期不足，六项评分中可查看已有数据。"
-        case .missingBoutData: return "缺少夜间中断明细，请从 iPhone 重新同步。"
+        case .missingBoutData: return "缺少夜间中断明细，请刷新睡眠。"
         case nil: return nil
         }
     }

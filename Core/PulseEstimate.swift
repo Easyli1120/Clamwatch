@@ -24,6 +24,16 @@ struct PulseEstimate: Sendable, Equatable {
     static let minimumDays = 7
     private static let window: TimeInterval = 360
     static let freshness: TimeInterval = 900
+    static let previousLimit: TimeInterval = 2 * 3600
+
+    // Display scale only. 50 is this person's median, not the population median
+    // or a probability. Alert decisions never depend on the displayed number.
+    var relativeLoad: Int? {
+        guard case .available = state, let recentBPM, let referenceBPM,
+              referenceBPM.isFinite, referenceBPM > 0, recentBPM.isFinite else { return nil }
+        let change = (recentBPM - referenceBPM) / referenceBPM
+        return Int(min(100, max(0, 50 + 100 * change)).rounded())
+    }
 
     private struct SampleKey: Hashable {
         let source: String?

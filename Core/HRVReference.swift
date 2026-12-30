@@ -46,3 +46,28 @@ struct HRVReference: Equatable, Sendable {
         upper = quantile(0.75)
     }
 }
+
+/// Observed gaps between visible SDNN records, never a forecast or a sensor schedule.
+struct HRVSamplingInterval: Equatable, Sendable {
+    let count: Int
+    let typicalSeconds: TimeInterval
+
+    init?(samples: [TimedValue], now: Date = .now) {
+        let start = now.addingTimeInterval(-7 * 86400)
+        let recent = samples.filter {
+            !$0.isManual && $0.date >= start && $0.date <= now &&
+            $0.value.isFinite && $0.value > 0 && $0.source?.isEmpty == false
+        }
+        guard let latest = recent.map(\.date).max() else { return nil }
+        let sources = Set(recent.filter { $0.date == latest }.compactMap(\.source))
+        guard sources.count == 1, let source = sources.first else { return nil }
+        let grouped = Dictionary(grouping: recent.filter { $0.source == source }, by: \.date)
+        let dates = grouped.compactMap { date, readings in
+            Set(readings.map(\.value)).count == 1 ? date : nil
+        }.sorted()
+        guard dates.count >= 4, let gap = median(zip(dates, dates.dropFirst()).map({ $1.timeIntervalSince($0) }))
+        else { return nil }
+        count = dates.count
+        typicalSeconds = gap
+    }
+}

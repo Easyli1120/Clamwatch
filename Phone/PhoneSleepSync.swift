@@ -8,10 +8,12 @@ final class PhoneSleepSync: NSObject, ObservableObject, WCSessionDelegate {
     static let shared = PhoneSleepSync()
     private static let requestKey = "phone.sleep.didRequest"
     private static let requestHint = "请在 iPhone 打开「知息」，允许读取睡眠。"
-    private let reader = PhoneSleepReader()
+    private let reader = SleepHealthReader()
     private let session = WCSession.isSupported() ? WCSession.default : nil
     private var observer: HKObserverQuery?
     private var reading: Task<[String: Any], Never>?
+    private var unlockObserver: AnyCancellable?
+    private var retryAfterUnlock = false
 
     @Published private(set) var didRequest = UserDefaults.standard.bool(forKey: requestKey)
     @Published private(set) var requesting = false
@@ -29,6 +31,15 @@ final class PhoneSleepSync: NSObject, ObservableObject, WCSessionDelegate {
         }
         #endif
         DrinkBridge.start()
+        unlockObserver = NotificationCenter.default.publisher(for: UIApplication.protectedDataDidBecomeAvailableNotification)
+            .sink { [weak self] _ in
+                Task { @MainActor in
+                    guard let self else { return }
+                    // The unlock can race the reply from a query started while locked.
+                    if let reading = self.reading { _ = await reading.value }
+                    if self.retryAfterUnlock { _ = await self.refresh() }
+                }
+            }
         session?.delegate = self
         session?.activate()
         if session == nil { watchMessage = "这台设备不支持 Apple Watch 同步。" }
@@ -82,6 +93,7 @@ final class PhoneSleepSync: NSObject, ObservableObject, WCSessionDelegate {
         if let reading { return await reading.value }
         let task = Task { @MainActor () -> [String: Any] in
             defer { reading = nil }
+            retryAfterUnlock = false
             do {
                 let snapshot = try await reader.read()
                 let data = try PropertyListEncoder().encode(snapshot)
@@ -91,7 +103,11 @@ final class PhoneSleepSync: NSObject, ObservableObject, WCSessionDelegate {
                 publish(reply)
                 return reply
             } catch {
-                let text = "iPhone 暂未能读取睡眠。\(error.localizedDescription)"
+                retryAfterUnlock = (error as? HKError)?.code == .errorDatabaseInaccessible
+                let text = retryAfterUnlock
+                    ? "iPhone 已锁定，暂时无法读取睡眠。请先解锁 iPhone。"
+                    : "iPhone 暂未能读取睡眠。\(error.localizedDescription)"
+                watchMessage = retryAfterUnlock ? "等待 iPhone 解锁后重试" : "本次未更新睡眠摘要"
                 readMessage = text
                 return ["sleepError": text]
             }
@@ -140,6 +156,12 @@ final class PhoneSleepSync: NSObject, ObservableObject, WCSessionDelegate {
         Task { @MainActor in JournalStore.shared.receive(nil) }
     }
     nonisolated func sessionDidDeactivate(_ session: WCSession) { session.activate() }
+    nonisolated func session(_ session: WCSession, didReceiveUserInfo userInfo: [String: Any]) {
+        guard userInfo["requestSleep"] as? Bool == true else { return }
+        // A queued request has no reply handler. refresh() publishes the merged context.
+        Task { @MainActor in _ = await refresh() }
+    }
+
     nonisolated func session(_ session: WCSession, didReceiveMessage message: [String: Any],
                              replyHandler reply: @escaping ([String: Any]) -> Void) {
         guard message["requestSleep"] as? Bool == true else { reply(["sleepError": "未知请求"]); return }

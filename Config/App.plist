@@ -23,7 +23,7 @@
 	<key>WKApplication</key>
 	<true/>
 	<key>NSHealthShareUsageDescription</key>
-	<string>读取心率和心率变异性，与你的历史记录比较。压力估计使用静止时的心率，并结合实测 HRV 和手机同步的睡眠记录。</string>
+	<string>读取睡眠时段与分期，在手表上计算睡眠评分。读取心率和心率变异性，与个人历史及最近睡眠对照，估计身体负荷。</string>
 	<key>WKCompanionAppBundleIdentifier</key>
 	<string>$(ZHIXI_APP_ID)</string>
 </dict>

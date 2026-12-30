@@ -8,6 +8,7 @@ struct PressureAssessment: Sendable {
     }
 
     let pulse: PulseEstimate
+    let previousReferenceValue: Int?
     let sleep: PressureSleep
     let hrv: TimedValue?
     let reference: HRVReference?
@@ -24,6 +25,16 @@ struct PressureAssessment: Sendable {
         let estimate = PulseEstimate(sedentary: sedentary, now: now, calendar: calendar,
                                      excludingHistory: { excluded.overlaps(from: $0, to: $0) })
         pulse = estimate
+        // Reconstruct the previous display from authorized samples only. Keep it
+        // separate from the current estimate, sleep context and notification path.
+        if estimate.state == .stale, let last = estimate.measuredAt,
+           now.timeIntervalSince(last) < PulseEstimate.previousLimit,
+           !excluded.overlaps(from: last.addingTimeInterval(-18 * 60), to: now) {
+            previousReferenceValue = PulseEstimate(sedentary: sedentary, now: last, calendar: calendar,
+                excludingHistory: { excluded.overlaps(from: $0, to: $0) }).relativeLoad
+        } else {
+            previousReferenceValue = nil
+        }
         let anchor = estimate.recentBPM == nil ? now : estimate.measuredAt ?? now
         let start = anchor.addingTimeInterval(-18 * 60)
         let context = PressureSleep(records: nights, at: anchor, calendar: calendar)

@@ -129,6 +129,9 @@ final class WatchHealthStore: ObservableObject {
     private var hrvRevision = 0
     private var pendingKinds: Set<SignalKind> = []
     private var lastRead: [SignalKind: Date] = [:]
+    private var lastPulseHistoryRead: Date?
+    private var quietReadInProgress = false
+    private var pendingQuietDays = 0
     private var pendingAlert = false
     private var pressureRevision = 0
     private var pressureWorker: Task<Void, Never>?
@@ -226,12 +229,14 @@ final class WatchHealthStore: ObservableObject {
         } else { await refreshMetric(kind, days: 60) }
     }
 
-    func refresh() async {
-        // SDNN must never wait on heart rate, resting heart rate, notifications, or RMSSD.
+    func refresh(enteringForeground: Bool = false) async {
+        // Every activation rechecks pulse independently of HRV, settings and notifications.
+        // On a warm return keep today's loaded baseline and replace just the recent samples.
+        let warm = enteringForeground && lastPulseHistoryRead.map(Calendar.current.isDateInToday) == true
+        async let quiet: Void = refreshMetric(.quietHeartRate, days: warm ? 2 : 60)
         async let hrv: Void = updateHRV()
         if !isRefreshing {
             isRefreshing = true
-            async let quiet: Void = refreshMetric(.quietHeartRate, days: 60)
             async let resting: Void = refreshMetric(.restingHeartRate, days: 60)
             async let rmssd: Void = refreshRMSSD()
             _ = await (hrv, quiet, resting, rmssd)
@@ -240,7 +245,7 @@ final class WatchHealthStore: ObservableObject {
             pendingKinds.removeAll()
             for kind in pending { await handleChange(kind) }
         } else {
-            await hrv
+            _ = await (hrv, quiet)
         }
     }
 
@@ -263,6 +268,10 @@ final class WatchHealthStore: ObservableObject {
     private func readHRV(revision: Int) async {
         hrvHistoryReady = false
         #if DEBUG && targetEnvironment(simulator)
+        if ProcessInfo.processInfo.environment["ZHIXI_TEST_HRV"] == "empty" {
+            clearHRV(status: .empty)
+            return
+        }
         if ProcessInfo.processInfo.environment["ZHIXI_TEST_HRV"] == "week" {
             if data.hrv.isEmpty {
                 let time = Date.now.addingTimeInterval(-12 * 60)
@@ -339,18 +348,55 @@ final class WatchHealthStore: ObservableObject {
     private func refreshMetric(_ kind: SignalKind, days: Int) async {
         guard didRequestAccess || (kind == .quietHeartRate && requestedPulse) else { return }
         #if DEBUG && targetEnvironment(simulator)
-        if kind == .quietHeartRate && ProcessInfo.processInfo.environment["ZHIXI_TEST_PULSE"] != nil {
-            if data.quietHeartRate.isEmpty { data.quietHeartRate = PulseEstimate.sampleReadings }
+        if kind == .quietHeartRate, let fixture = ProcessInfo.processInfo.environment["ZHIXI_TEST_PULSE"] {
+            if data.quietHeartRate.isEmpty {
+                let samples = PulseEstimate.sampleReadings
+                switch fixture {
+                case "previous":
+                    data.quietHeartRate = samples.map { value in
+                        TimedValue(date: value.date.addingTimeInterval(-1800), value: value.value, source: value.source)
+                    }
+                case "learning": data.quietHeartRate = Array(samples.suffix(4))
+                default: data.quietHeartRate = samples
+                }
+            }
             return
         }
         #endif
+        if kind == .quietHeartRate {
+            // A change during the query needs a second read, but an incremental
+            // result must never win a race with the initial history load.
+            if quietReadInProgress {
+                pendingQuietDays = max(pendingQuietDays, days)
+                return
+            }
+            quietReadInProgress = true
+            var span = days
+            repeat {
+                pendingQuietDays = 0
+                await readMetric(kind, days: span)
+                span = pendingQuietDays
+            } while span > 0
+            quietReadInProgress = false
+            if metricReadMessages[kind] == nil {
+                await evaluateAlerts(samples: data.quietHeartRate, kind: kind)
+            }
+        } else {
+            await readMetric(kind, days: days)
+        }
+    }
+
+    private func readMetric(_ kind: SignalKind, days: Int) async {
         let now = Date.now
         do {
             let samples = try await reader.quantities(kind, days: days, now: now)
             guard now >= lastRead[kind, default: .distantPast] else { return }
             lastRead[kind] = now
             if days == 60 {
-                if kind == .quietHeartRate { data.quietHeartRate = samples } else { data.restingHeartRate = samples }
+                if kind == .quietHeartRate {
+                    data.quietHeartRate = samples
+                    lastPulseHistoryRead = now
+                } else { data.restingHeartRate = samples }
             } else {
                 data.replaceRecent(kind, since: reader.startDate(days: days, now: now), with: samples)
             }
@@ -361,12 +407,14 @@ final class WatchHealthStore: ObservableObject {
                     lastGlanceRefresh = now
                     WidgetCenter.shared.reloadTimelines(ofKind: "CalmPressure")
                 }
-                await evaluateAlerts(samples: data.quietHeartRate, kind: kind)
             }
         } catch {
             guard now >= lastRead[kind, default: .distantPast] else { return }
             if let hkError = error as? HKError, [.errorAuthorizationDenied, .errorAuthorizationNotDetermined].contains(hkError.code) {
-                if kind == .quietHeartRate { data.quietHeartRate = [] } else { data.restingHeartRate = [] }
+                if kind == .quietHeartRate {
+                    data.quietHeartRate = []
+                    lastPulseHistoryRead = nil
+                } else { data.restingHeartRate = [] }
                 loadedKinds.remove(kind)
             }
             metricReadMessages[kind] = "暂时无法读取\(kind.label)，可在设置中管理读取授权。"
@@ -382,7 +430,7 @@ final class WatchHealthStore: ObservableObject {
         isForeground = active
         startObserving()
         if entering {
-            Task { await refresh() }
+            Task { await refresh(enteringForeground: true) }
             Task {
                 _ = await notificationPermission()
                 if pressureAlertsEnabled && (!checkedPressureDelivery || pressureBackgroundUnavailable) {
@@ -450,7 +498,7 @@ final class WatchHealthStore: ObservableObject {
                 await updateHRV()
                 return
             }
-            if isRefreshing { pendingKinds.insert(kind); return }
+            if isRefreshing && kind != .quietHeartRate { pendingKinds.insert(kind); return }
             await refreshMetric(kind, days: loadedKinds.contains(kind) ? 2 : 60)
         } else if kind == .hrv && (lowHRVAlertsEnabled || (alertsEnabled && selectedKind == .hrv)) {
             do {

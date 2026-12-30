@@ -6,7 +6,7 @@ struct PhoneWaterHome: View {
     @State private var recent: UUID?
     @State private var choosing = false
     @State private var drink = DrinkKind.tea
-    @State private var volume = 250
+    @State private var volume = JournalDrink.defaultMilliliters
 
     init() {
         #if DEBUG && targetEnvironment(simulator)
@@ -91,10 +91,10 @@ struct PhoneWaterHome: View {
                 if canUndo, let id = recent {
                     if journal.undoDrink(id) { recent = nil }
                 } else {
-                    save(.water, amount: 250)
+                    save(.water, amount: JournalDrink.defaultMilliliters)
                 }
             } label: {
-                Label(canUndo ? "已记录 · 撤销" : "250 mL 水", systemImage: canUndo ? "arrow.uturn.backward" : "plus")
+                Label(canUndo ? "已记录 · 撤销" : "\(JournalDrink.defaultMilliliters) mL 水", systemImage: canUndo ? "arrow.uturn.backward" : "plus")
                     .font(.headline).foregroundStyle(PhoneStyle.evergreen)
                     .frame(maxWidth: .infinity, minHeight: 50)
                     .background(PhoneStyle.buttonGradient, in: Capsule()).contentShape(Capsule())
@@ -192,7 +192,7 @@ struct PhoneWaterHome: View {
                 }.pickerStyle(.inline)
                 Section("饮用量") {
                     HStack {
-                        ForEach([150, 250, 350, 500], id: \.self) { amount in
+                        ForEach(JournalDrink.volumePresets, id: \.self) { amount in
                             Button { volume = amount } label: {
                                 Text("\(amount)").font(.subheadline.weight(.semibold))
                                     .frame(maxWidth: .infinity, minHeight: 44)

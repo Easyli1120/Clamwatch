@@ -8,7 +8,7 @@ struct JournalView: View {
     @ObservedObject var store: JournalStore
     @AppStorage(dailyGoalKey) private var goal = 0
     @State private var kind: DrinkKind = .tea
-    @State private var volume = 250
+    @State private var volume = JournalDrink.defaultMilliliters
     @State private var choosingVolume = false
 
     var body: some View {
@@ -157,7 +157,7 @@ private struct VolumeChoices: View {
     let onSelect: (Int) -> Void
     @State private var custom = ""
 
-    private var presets: [Int] { isGoal ? [1000, 1500, 2000, 2500] : [150, 250, 350, 500] }
+    private var presets: [Int] { isGoal ? [1000, 1500, 2000, 2500] : JournalDrink.volumePresets }
 
     var body: some View {
         List {

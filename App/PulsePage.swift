@@ -5,7 +5,7 @@ struct PulsePage: View {
     @ObservedObject var sleep: WatchSleepInbox
 
     var body: some View {
-        TimelineView(.everyMinute) { _ in
+        TimelineView(.periodic(from: health.data.quietHeartRate.last?.date ?? .now, by: 60)) { _ in
             let now = Date.now
             let assessment = health.assessment(now: now)
             let live = LivePressure(assessment: assessment, now: now)
@@ -14,6 +14,9 @@ struct PulsePage: View {
                 VStack(alignment: .leading, spacing: 8) {
                     if health.canQueryPulse {
                         summary(assessment, live: live)
+                        if live.referenceValue != nil {
+                            Text(LivePressure.scaleText).font(.footnote)
+                        }
                         Text(PressureAssessment.limitation)
                             .font(.footnote).foregroundStyle(.secondary)
                             .accessibilityIdentifier("pulseLimitation")
@@ -48,17 +51,18 @@ struct PulsePage: View {
         let estimate = assessment.pulse
         return VStack(alignment: .leading, spacing: 6) {
             HStack {
-                Text(live.basis)
+                Text(live.referenceValue != nil ? live.referenceTitle : live.basis)
                 Spacer(minLength: 2)
-                if let time = live.timeText, estimate.recentBPM != nil {
-                    Text(time + " 测量").monospacedDigit()
+                if let time = live.timeText, estimate.recentBPM != nil || live.isPrevious {
+                    Text("心率 " + time).monospacedDigit()
                 }
             }
             .font(.caption.weight(.medium)).foregroundStyle(.secondary)
             .lineLimit(1).minimumScaleFactor(0.8)
             HStack(spacing: 7) {
-                if live.hasEstimate {
-                    Image(systemName: live.symbol).font(.title3.weight(.medium))
+                if let value = live.referenceValue {
+                    Text("\(value)").font(.system(size: 34, weight: .semibold, design: .rounded))
+                        .monospacedDigit()
                 }
                 Text(live.title).font(.system(size: live.hasEstimate ? 26 : 20, weight: .semibold, design: .rounded))
                     .minimumScaleFactor(0.75).lineLimit(2)

@@ -26,6 +26,9 @@ enum DrinkKind: String, Codable, CaseIterable {
 }
 
 struct JournalDrink: Codable, Equatable {
+    static let defaultMilliliters = 300
+    static let volumePresets = [150, 250, defaultMilliliters, 350, 500]
+
     let kind: DrinkKind
     let name: String
     let milliliters: Int

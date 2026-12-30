@@ -42,6 +42,7 @@ struct CalmWatchApp: App {
             Dashboard(health: health, sleep: sleep, notifications: notificationDelegate)
                 .onChange(of: phase, initial: true) { _, state in
                     health.setForeground(state == .active)
+                    if state == .active { sleep.refreshLocal() }
                 }
         }
     }
@@ -147,71 +148,91 @@ private struct Dashboard: View {
     }
 
     private var readingPage: some View {
-        let reading = SignalAnalysis(samples: health.data.samples(for: kind), kind: kind).latest
-        let empty = health.emptyReadingLabel(for: kind)
-        return ScrollView {
-            VStack(spacing: 9) {
-                if kind == .hrv && health.hrvStatus == .needsAuthorization {
-                    VStack(spacing: 8) {
-                        Text("心率变异性").font(.headline)
-                        HRVReadAction(health: health)
-                    }
-                    .frame(maxWidth: .infinity, minHeight: 90)
-                } else {
-                    NavigationLink(value: Route.reading) {
-                        VStack(spacing: 1) {
-                            Text(kind == .hrv ? "HRV" : kind.label)
-                                .font(.system(.headline, design: .rounded, weight: .semibold))
-                                .foregroundStyle(.tint)
-                            if let reading {
-                                MetricNumber(value: reading.sample.value.formatted(.number.precision(.fractionLength(0...1))),
-                                             unit: kind.unit)
-                                Text(reading.shortDate)
-                                    .font(.footnote.monospacedDigit())
-                                    .foregroundStyle(.secondary)
-                                    .lineLimit(1).minimumScaleFactor(0.8)
-                            } else {
-                                Text(empty).font(.headline).padding(.vertical, 8)
-                            }
-                        }
-                        .frame(maxWidth: .infinity, minHeight: 90)
-                        .contentShape(Rectangle())
-                    }
-                    .buttonStyle(.plain)
-                    .accessibilityLabel(kind.readingTitle)
-                    .accessibilityHint("打开测量详情、历史和手动刷新")
-                    .accessibilityValue(reading?.spokenSummary ?? empty)
-                    .accessibilityIdentifier("reading")
-                }
+        ScrollView {
+            VStack(spacing: 8) {
                 pressureLink
+                if kind == .hrv && health.hrvStatus == .needsAuthorization {
+                    HRVReadAction(health: health)
+                } else {
+                    measurementLink
+                }
             }
             .padding(.horizontal, 6)
         }
     }
 
-    private var pressureLink: some View {
-        TimelineView(.everyMinute) { _ in
-            let now = Date.now
-            let status = LivePressure(assessment: health.assessment(now: now), now: now)
-            let time = status.hasEstimate ? status.timeText : nil
-            let description = status.title + (time.map { "，心率测于 " + $0 } ?? "")
-            NavigationLink(value: Route.stress) {
-                HStack(spacing: 6) {
-                    Text("压力估计").font(.footnote.weight(.medium))
-                    Spacer(minLength: 0)
-                    Text(health.canQueryPulse ? status.shortTitle : "开启")
-                        .font(.headline).foregroundStyle(.tint)
+    private var measurementLink: some View {
+        let reading = SignalAnalysis(samples: health.data.samples(for: kind), kind: kind).latest
+        let empty = health.emptyReadingLabel(for: kind)
+        return NavigationLink(value: Route.reading) {
+            HStack(spacing: 4) {
+                Text(kind == .hrv ? "HRV" : kind.label).font(.footnote.weight(.medium))
+                Spacer(minLength: 1)
+                if let reading {
+                    Text(reading.measuredValue).font(.headline.monospacedDigit()).foregroundStyle(.tint)
+                    if kind == .hrv {
+                        Text(reading.shortDate)
+                            .font(.caption2.monospacedDigit()).foregroundStyle(.secondary)
+                    }
+                } else {
+                    Text(empty).font(.footnote).foregroundStyle(.secondary)
                 }
-                .lineLimit(1).minimumScaleFactor(0.75)
-                .padding(.horizontal, 15)
-                .frame(maxWidth: .infinity, minHeight: 38)
-                .background(accent.opacity(0.13), in: Capsule())
-                .contentShape(Capsule())
+            }
+            .lineLimit(1).minimumScaleFactor(0.68)
+            .padding(.horizontal, 12)
+            .frame(maxWidth: .infinity, minHeight: 38)
+            .background(accent.opacity(0.13), in: Capsule())
+            .contentShape(Capsule())
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(kind.readingTitle)
+        .accessibilityHint("打开测量详情、历史和手动刷新")
+        .accessibilityValue(reading?.spokenSummary ?? empty)
+        .accessibilityIdentifier("reading")
+    }
+
+    private var pressureLink: some View {
+        TimelineView(.periodic(from: health.data.quietHeartRate.last?.date ?? .now, by: 60)) { _ in
+            let now = Date.now
+            let result = health.assessment(now: now)
+            let live = LivePressure(assessment: result, now: now)
+            let progress = "基线 \(result.pulse.comparisonDays)/\(PulseEstimate.minimumDays) 天"
+            let label = live.state == .learning ? "静止心率" : live.referenceTitle
+            let subtitle = live.state == .learning ? progress : live.shortTitle
+            let age = live.ageText(at: now).map { " · " + $0 } ?? ""
+            let fallback = !health.canQueryPulse ? "开启读取" :
+                health.metricReadMessages[.quietHeartRate] != nil ? "读取受限" :
+                live.state == .noReading && health.isRefreshing ? "正在读取…" : live.shortTitle
+            let bpmText = result.pulse.recentBPM?.formatted(.number.precision(.fractionLength(0))) ?? ""
+            let spoken = live.referenceValue.map { "\($0)，" + subtitle + age }
+                ?? (live.state == .learning ? bpmText + " 次每分，" + progress + age : fallback)
+            NavigationLink(value: Route.stress) {
+                VStack(spacing: 1) {
+                    Text(label).font(.system(.headline, design: .rounded, weight: .semibold))
+                        .foregroundStyle(.tint)
+                    if let value = live.referenceValue {
+                        Text("\(value)")
+                            .font(.system(size: 50, weight: .semibold, design: .rounded).monospacedDigit())
+                            .foregroundStyle(live.isPrevious ? .secondary : .primary)
+                        Text(subtitle + age)
+                            .font(.footnote.monospacedDigit()).foregroundStyle(.white.opacity(0.8))
+                    } else if live.state == .learning, let bpm = result.pulse.recentBPM {
+                        MetricNumber(value: bpm.formatted(.number.precision(.fractionLength(0))), unit: "次/分")
+                        Text(progress + age).font(.footnote.monospacedDigit()).foregroundStyle(.secondary)
+                    } else {
+                        Text(fallback).font(.title3.weight(.semibold)).padding(.vertical, 5)
+                        Text(health.canQueryPulse ? "查看依据" : "轻点选择权限")
+                            .font(.footnote).foregroundStyle(.secondary)
+                    }
+                }
+                .lineLimit(1).minimumScaleFactor(0.72)
+                .frame(maxWidth: .infinity, minHeight: 90)
+                .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
-            .accessibilityLabel("压力估计")
-            .accessibilityValue(health.canQueryPulse ? description : "开启")
-            .accessibilityHint("查看静止心率的估计和综合依据")
+            .accessibilityLabel(label)
+            .accessibilityValue(spoken)
+            .accessibilityHint("查看静止心率和综合判断依据")
             .accessibilityIdentifier("showPulse")
         }
     }
@@ -222,7 +243,7 @@ private struct Dashboard: View {
         let score = night.flatMap { SleepScore.evaluate($0).total }
         let date = night?.day.formatted(.dateTime.month().day())
         let duration = night.flatMap { $0.asleepDuration > 0 ? durationText($0.asleepDuration) : nil }
-        let empty = sleep.snapshot == nil ? "等待 iPhone 同步" : "暂无睡眠评分"
+        let empty = !sleep.didRequest ? "设置睡眠读取  ›" : (sleep.isRequesting ? "正在读取睡眠…" : "查看睡眠  ›")
         return ScrollView {
             VStack(spacing: 8) {
                 HStack {
@@ -259,7 +280,7 @@ private struct Dashboard: View {
                 .accessibilityLabel("睡眠")
                 .accessibilityValue([score.map { "\($0) 分" } ?? empty, date, duration].compactMap { $0 }.joined(separator: "，"))
                 .accessibilityIdentifier("recovery")
-                if night == nil, let status = sleep.status {
+                if night == nil, sleep.didRequest, let status = sleep.status {
                     Text(status).font(.footnote).foregroundStyle(.secondary)
                 }
             }
@@ -296,7 +317,7 @@ private struct Dashboard: View {
                             }
                         }
                         .accessibilityElement(children: .combine)
-                        DrinkAction(store: journal, kind: .water, volume: 250, quick: true)
+                        DrinkAction(store: journal, kind: .water, volume: JournalDrink.defaultMilliliters, quick: true)
                     } else {
                         Button("重新读取饮水记录") {
                             journal.reload()
@@ -332,11 +353,10 @@ private extension SignalKind {
 private extension SignalReading {
     var measuredValue: String { "\(sample.value.formatted(.number.precision(.fractionLength(0...1)))) \(kind.unit)" }
     var shortDate: String {
-        let time = sample.date.formatted(.dateTime.hour(.twoDigits(amPM: .omitted)).minute(.twoDigits))
         if Calendar.current.isDateInToday(sample.date) {
-            return kind == .restingHeartRate ? "今日记录" : "测于 \(time)"
+            return sample.date.formatted(.dateTime.hour(.twoDigits(amPM: .omitted)).minute(.twoDigits))
         }
-        return sample.date.formatted(.dateTime.month(.defaultDigits).day()) + " " + time
+        return sample.date.formatted(.dateTime.month(.defaultDigits).day())
     }
     var datedMeasurement: String {
         let label = kind == .restingHeartRate ? "记录于" : "测量于"
@@ -428,6 +448,16 @@ private struct ReadingDetail: View {
             if reading != nil {
                 let days = analysis.days(7)
                 if kind == .hrv {
+                    if health.hrvHistoryReady, let cadence = HRVSamplingInterval(samples: health.data.hrv) {
+                        Section("近 7 天采样间隔") {
+                            let minutes = Int((cadence.typicalSeconds / 60).rounded())
+                            Text(minutes == 0 ? "中位间隔不足 1 分钟" : "中位间隔约 \(minutes) 分钟")
+                                .font(.headline).foregroundStyle(.tint)
+                                .accessibilityIdentifier("hrvSamplingInterval")
+                            Text("来自同一来源的 \(cadence.count) 条自动记录。未佩戴也会拉长间隔，实际采样由系统安排。")
+                                .font(.footnote)
+                        }
+                    }
                     Section("测量时段参考") {
                         if let reference = analysis.hrvReference {
                             VStack(alignment: .leading, spacing: 5) {
@@ -534,7 +564,7 @@ private struct Settings: View {
             return "等待读取静止心率和 HRV，请检查健康权限。"
         }
         let result = health.assessment(now: .now)
-        if !result.sleep.isComparable { return "等待可比较的睡眠记录，请在手机同步睡眠。" }
+        if !result.sleep.isComparable { return "等待可比较的睡眠记录，请在睡眠页刷新。" }
         if result.pulse.referenceBPM == nil && result.pulse.recentBPM != nil {
             return "正在积累同时段心率，至少需要 7 天。"
         }

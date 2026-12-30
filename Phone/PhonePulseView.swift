@@ -2,14 +2,15 @@ import SwiftUI
 
 struct PhonePulseView: View {
     let samples: [TimedValue]
-    let hrv: [TimedValue]
+    let hrv: [TimedValue]?
     @ObservedObject var sleep: PhoneSleepSync
     @State private var expanded = false
+    @ScaledMetric(relativeTo: .largeTitle) private var referenceSize: CGFloat = 64
 
     var body: some View {
-        TimelineView(.everyMinute) { _ in
+        TimelineView(.periodic(from: samples.last?.date ?? .now, by: 60)) { _ in
             let now = Date.now
-            let assessment = PressureAssessment(sedentary: samples, hrv: hrv,
+            let assessment = PressureAssessment(sedentary: samples, hrv: hrv ?? [],
                 nights: sleep.latest?.records ?? [], now: now)
             let live = LivePressure(assessment: assessment, now: now)
             VStack(alignment: .leading, spacing: 14) {
@@ -21,31 +22,56 @@ struct PhonePulseView: View {
 
     private func summary(_ result: PressureAssessment, live: LivePressure) -> some View {
         let estimate = result.pulse
+        let time = live.measuredAt.flatMap { date in
+            Calendar.current.isDateInToday(date) ? live.timeText : estimate.measurementText
+        }
         return VStack(alignment: .leading, spacing: 10) {
-            ViewThatFits(in: .horizontal) {
-                HStack(spacing: 6) {
-                    Text(live.basis).fixedSize()
-                    Spacer(minLength: 4)
-                    Text("前台每 6 分钟复查").font(.footnote).fixedSize()
+            let title = Text(live.referenceTitle).font(.headline)
+            if let time {
+                let stamp = Text("静止心率测于 \(time)").font(.footnote.monospacedDigit())
+                ViewThatFits(in: .horizontal) {
+                    HStack(alignment: .firstTextBaseline, spacing: 8) {
+                        title.fixedSize()
+                        Spacer(minLength: 0)
+                        stamp.fixedSize()
+                    }
+                    VStack(alignment: .leading, spacing: 4) {
+                        title
+                        stamp
+                    }
                 }
-                VStack(alignment: .leading, spacing: 4) {
-                    Text(live.basis)
-                    Text("前台每 6 分钟复查").font(.footnote)
+                .foregroundStyle(PhoneStyle.mint)
+            } else {
+                title.foregroundStyle(PhoneStyle.mint)
+            }
+            if let value = live.referenceValue {
+                let number = Text("\(value)")
+                    .font(.system(size: referenceSize, weight: .semibold, design: .rounded))
+                    .monospacedDigit().lineLimit(1).minimumScaleFactor(0.6)
+                    .foregroundStyle(Color.white.opacity(live.isPrevious ? 0.8 : 1))
+                    .accessibilityLabel("\(live.referenceTitle) \(value)")
+                    .accessibilityIdentifier("phonePressureValue")
+                ViewThatFits(in: .horizontal) {
+                    HStack(spacing: 18) {
+                        number.fixedSize()
+                        status(live).fixedSize()
+                    }
+                    VStack(alignment: .leading, spacing: 4) {
+                        number
+                        status(live)
+                    }
                 }
+                Text(LivePressure.scaleText).font(.footnote).foregroundStyle(.white.opacity(0.83))
+            } else {
+                status(live)
             }
-            .font(.subheadline.weight(.semibold)).foregroundStyle(PhoneStyle.mint)
-            HStack(spacing: 12) {
-                Image(systemName: live.symbol)
-                    .font(.title3.weight(.medium)).foregroundStyle(PhoneStyle.mint)
-                    .frame(width: 39, height: 39)
-                    .background(PhoneStyle.mint.opacity(0.14), in: Circle())
-                    .accessibilityHidden(true)
-                Text(live.title).font(.title.bold()).fixedSize(horizontal: false, vertical: true)
-                    .accessibilityIdentifier("phonePressureStatus")
+            if result.state == .missingHRV && hrv == nil {
+                Text("静止心率多次偏高，正在读取同期 HRV。").font(.subheadline)
+            } else {
+                Text(live.explanation(result)).font(.subheadline).lineSpacing(3)
             }
-            Text(live.explanation(result)).font(.subheadline).lineSpacing(3)
-            Divider().overlay(.white.opacity(0.2))
             if let bpm = estimate.recentBPM {
+                Divider().overlay(.white.opacity(0.2))
                 ViewThatFits(in: .horizontal) {
                     HStack(alignment: .firstTextBaseline, spacing: 12) {
                         pulseReading(bpm)
@@ -58,14 +84,10 @@ struct PhonePulseView: View {
                     }
                 }
                 .monospacedDigit()
-                if let time = estimate.measuredAt {
-                    Text("静止心率 · \(time.formatted(.dateTime.hour(.twoDigits(amPM: .omitted)).minute(.twoDigits))) 测量 · 近 6 分钟 \(estimate.sampleCount) 条")
-                        .font(.footnote).foregroundStyle(.white.opacity(0.83))
-                }
-            } else if let date = estimate.measurementText {
-                Text("上次静止心率测于 " + date).font(.footnote)
             }
-            Text(PressureAssessment.limitation).font(.footnote).foregroundStyle(.white.opacity(0.83))
+            if live.referenceValue == nil {
+                Text(PressureAssessment.limitation).font(.footnote).foregroundStyle(.white.opacity(0.83))
+            }
         }
         .foregroundStyle(.white)
         .frame(maxWidth: .infinity, alignment: .leading)
@@ -73,12 +95,23 @@ struct PhonePulseView: View {
         .background(PhoneStyle.heroGradient, in: RoundedRectangle(cornerRadius: 26, style: .continuous))
     }
 
+    private func status(_ live: LivePressure) -> some View {
+        HStack(spacing: 8) {
+            Image(systemName: live.symbol)
+                .font(.title3.weight(.medium)).foregroundStyle(PhoneStyle.mint)
+                .accessibilityHidden(true)
+            Text(live.title).font(.title2.bold()).fixedSize(horizontal: false, vertical: true)
+                .accessibilityIdentifier("phonePressureStatus")
+        }
+    }
+
     private func pulseReading(_ bpm: Double) -> some View {
         HStack(alignment: .firstTextBaseline, spacing: 4) {
-            Text("\(Int(bpm.rounded()))").font(.system(size: 40, weight: .semibold, design: .rounded))
+            Text("静止心率").font(.subheadline)
+            Text("\(Int(bpm.rounded()))").font(.system(.title2, design: .rounded, weight: .semibold))
             Text("次/分").font(.subheadline).foregroundStyle(.white.opacity(0.8))
         }
-        .fixedSize()
+        .fixedSize(horizontal: false, vertical: true)
         .accessibilityElement(children: .combine)
         .accessibilityIdentifier("phonePulseBPM")
     }
@@ -97,11 +130,14 @@ struct PhonePulseView: View {
             if !result.pauseComparison, let value = estimate.referenceBPM {
                 factor("个人心率", "\(Int(value.rounded())) 次/分 · \(estimate.comparisonDays) 天")
             }
-            factor("同期 HRV", result.hrvSummary)
+            factor("同期 HRV", hrv == nil && !result.pauseComparison ? "正在读取…" : result.hrvSummary)
             factor("最近睡眠", result.sleepSummary)
             Divider()
             DisclosureGroup("为什么这样判断？", isExpanded: $expanded) {
                 VStack(alignment: .leading, spacing: 12) {
+                    if estimate.recentBPM != nil {
+                        LabeledContent("6 分钟内的静止心率", value: "\(estimate.sampleCount) 条")
+                    }
                     if !result.pauseComparison, let range = estimate.typicalRange {
                         LabeledContent("静止心率中间一半", value: range)
                     }
@@ -115,7 +151,7 @@ struct PhonePulseView: View {
                     if !result.pauseComparison, let threshold = estimate.highThreshold {
                         LabeledContent("偏高界限", value: threshold.formatted(.number.precision(.fractionLength(0...1))) + " 次/分")
                     }
-                    Text(result.reason)
+                    if hrv != nil || result.state != .missingHRV { Text(result.reason) }
                     Text(result.contextDetails)
                     Divider()
                     Text(LivePressure.cadenceText)
@@ -124,7 +160,7 @@ struct PhonePulseView: View {
                     Text(PulseEstimate.confirmation)
                     Text(PulseEstimate.thresholdMethod)
                     Text(PressureAssessment.method)
-                    Text("HRV 单独读取，心率分位不代表压力分数。这些信号相互关联，不能确定变化的原因。")
+                    Text("压力参考只反映静止心率相对平时的变化。实测 HRV 和睡眠用于解释变化和判断是否提醒，不改变数字。心率分位只表示在个人历史中的位置。")
                 }
                 .padding(.top, 10).foregroundStyle(PhoneStyle.muted)
                 .frame(maxWidth: .infinity, alignment: .leading)
